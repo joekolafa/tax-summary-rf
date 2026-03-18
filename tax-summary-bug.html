@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Summary Tax Bug — $0 Taxable Amount with Non-Zero Tax</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface-2: #22252f;
+    --border: #2d3140;
+    --text: #e1e4eb;
+    --text-muted: #8b90a0;
+    --accent: #f97316;
+    --accent-dim: rgba(249,115,22,0.12);
+    --red: #ef4444;
+    --red-dim: rgba(239,68,68,0.12);
+    --green: #22c55e;
+    --green-dim: rgba(34,197,94,0.12);
+    --blue: #3b82f6;
+    --blue-dim: rgba(59,130,246,0.12);
+    --yellow: #eab308;
+    --yellow-dim: rgba(234,179,8,0.12);
+    --purple: #a855f7;
+    --purple-dim: rgba(168,85,247,0.12);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    font-size: 15px;
+    padding: 0;
+  }
+
+  .container { max-width: 960px; margin: 0 auto; padding: 40px 32px 80px; }
+
+  /* Header */
+  .header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 32px;
+    margin-bottom: 40px;
+  }
+  .header .tag {
+    display: inline-block;
+    background: var(--red-dim);
+    color: var(--red);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 4px;
+    margin-bottom: 16px;
+  }
+  .header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.3;
+    margin-bottom: 12px;
+  }
+  .header .subtitle {
+    color: var(--text-muted);
+    font-size: 15px;
+  }
+  .meta-row {
+    display: flex;
+    gap: 24px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .meta-item {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .meta-item strong { color: var(--text); font-weight: 500; }
+
+  /* Sections */
+  .section { margin-bottom: 40px; }
+  .section h2 {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section h2 .num {
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+    width: 24px; height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+  }
+  .section h3 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 20px 0 10px;
+    color: var(--text);
+  }
+
+  p { margin-bottom: 12px; }
+  p + p { margin-top: 0; }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 13px;
+  }
+  th {
+    background: var(--surface-2);
+    text-align: left;
+    padding: 10px 14px;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .val-true { color: var(--red); font-weight: 600; }
+  .val-false { color: var(--text-muted); }
+  .val-zero { color: var(--red); font-weight: 600; }
+  .val-good { color: var(--green); }
+  .val-null { color: var(--text-muted); font-style: italic; }
+
+  /* Code */
+  code {
+    font-family: 'IBM Plex Mono', monospace;
+    background: var(--surface-2);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+  pre {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    overflow-x: auto;
+    margin: 16px 0;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  pre .comment { color: var(--text-muted); }
+  pre .keyword { color: var(--blue); }
+  pre .string { color: var(--green); }
+  pre .highlight { background: var(--yellow-dim); display: inline; padding: 1px 4px; border-radius: 3px; }
+  pre .bug-line { background: var(--red-dim); display: block; margin: 0 -20px; padding: 0 20px; }
+
+  /* Callout boxes */
+  .callout {
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin: 16px 0;
+    border-left: 3px solid;
+  }
+  .callout.bug {
+    background: var(--red-dim);
+    border-color: var(--red);
+  }
+  .callout.info {
+    background: var(--blue-dim);
+    border-color: var(--blue);
+  }
+  .callout.warn {
+    background: var(--yellow-dim);
+    border-color: var(--yellow);
+  }
+  .callout.success {
+    background: var(--green-dim);
+    border-color: var(--green);
+  }
+  .callout .callout-title {
+    font-weight: 600;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 6px;
+  }
+  .callout.bug .callout-title { color: var(--red); }
+  .callout.info .callout-title { color: var(--blue); }
+  .callout.warn .callout-title { color: var(--yellow); }
+  .callout.success .callout-title { color: var(--green); }
+
+  /* Flow diagram */
+  .flow {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 20px 0;
+  }
+  .flow-step {
+    display: flex;
+    gap: 16px;
+    align-items: stretch;
+  }
+  .flow-line {
+    width: 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .flow-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    margin-top: 6px;
+  }
+  .flow-dot.bug { background: var(--red); }
+  .flow-connector {
+    width: 2px;
+    flex: 1;
+    background: var(--border);
+  }
+  .flow-content {
+    flex: 1;
+    padding-bottom: 20px;
+  }
+  .flow-content .step-title {
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+  .flow-content .step-detail {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .flow-content .step-file {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--purple);
+    margin-top: 4px;
+  }
+
+  /* Repo list */
+  .repo-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 16px 0;
+  }
+  .repo-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 18px;
+  }
+  .repo-card .repo-name {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--blue);
+    margin-bottom: 4px;
+  }
+  .repo-card .repo-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  /* Fix options */
+  .fix-option {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin: 12px 0;
+  }
+  .fix-option .fix-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .fix-option .fix-title {
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .fix-option .fix-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .fix-badge.quick { background: var(--green-dim); color: var(--green); }
+  .fix-badge.medium { background: var(--yellow-dim); color: var(--yellow); }
+  .fix-badge.thorough { background: var(--blue-dim); color: var(--blue); }
+
+  .parent-highlight { background: var(--accent-dim); padding: 2px 6px; border-radius: 3px; font-weight: 600; }
+
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="tag">Bug Report</div>
+    <h1>Sales Summary Tax Summary: $0 Taxable Amount with Non-Zero Tax</h1>
+    <p class="subtitle">Modifier tax behavior flag mismatch causes incorrect taxable amount in reporting when menu entities are shared across stores with different tax configurations.</p>
+    <div class="meta-row">
+      <div class="meta-item"><strong>Author:</strong> Joe Kolafa</div>
+      <div class="meta-item"><strong>Date:</strong> March 18, 2026</div>
+      <div class="meta-item"><strong>Severity:</strong> Data integrity — financial reporting</div>
+      <div class="meta-item"><strong>Customer:</strong> Firehouse Subs</div>
+    </div>
+  </div>
+
+  <!-- 1. Summary -->
+  <div class="section">
+    <h2><span class="num">1</span> Summary</h2>
+    <p>The Sales Summary report's Tax Summary section displays <code>$0.00</code> taxable amount alongside a correct <code>$0.44</code> tax amount for an order. The root cause is a two-layer mismatch between the order pricing pipeline and the reporting query: the <code>has_individually_taxed_modifier</code> flag is set unconditionally based on the shared menu entity's <code>ModifierTaxBehavior</code> configuration, but the <code>individual_net_sales</code> field is never populated because the store's pricing walker does not compute individual modifier tax splits. The report trusts the flag and reads <code>$0.00</code> instead of the correct rolled-up price of <code>$6.24</code>.</p>
+  </div>
+
+  <!-- 2. Example Order -->
+  <div class="section">
+    <h2><span class="num">2</span> Confirmed Example</h2>
+    <div class="meta-row" style="margin-bottom: 16px;">
+      <div class="meta-item"><strong>Order GUID:</strong> <code>909b1027-902a-47b5-b4e2-b1658f396200</code></div>
+      <div class="meta-item"><strong>Date:</strong> 2026-02-06</div>
+      <div class="meta-item"><strong>Source:</strong> In Store / Test Mode</div>
+    </div>
+
+    <h3>Order Structure</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Selection</th>
+          <th>parent_id</th>
+          <th>price</th>
+          <th>tax</th>
+          <th>has_individually<br>_taxed_modifier</th>
+          <th>is_individually<br>_taxed_modifier</th>
+          <th>individual<br>_net_sales</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>*KIDS' SMOKED TURKEY BREAST</strong></td>
+          <td><span class="val-null">null (root)</span></td>
+          <td>$6.24</td>
+          <td>$0.44</td>
+          <td><span class="val-true">true ⚠</span></td>
+          <td><span class="val-false">false</span></td>
+          <td><span class="val-zero">$0.00 ⚠</span></td>
+        </tr>
+        <tr>
+          <td>&nbsp;&nbsp;WHITE BREAD</td>
+          <td>parent</td>
+          <td>$0.00</td>
+          <td>$0.00</td>
+          <td><span class="val-false">false</span></td>
+          <td><span class="val-false">false</span></td>
+          <td>$0.00</td>
+        </tr>
+        <tr>
+          <td>&nbsp;&nbsp;SM Turkey</td>
+          <td>parent</td>
+          <td>$0.00</td>
+          <td>$0.00</td>
+          <td><span class="val-false">false</span></td>
+          <td><span class="val-false">false</span></td>
+          <td>$0.00</td>
+        </tr>
+        <tr>
+          <td>&nbsp;&nbsp;SM Provolone</td>
+          <td>parent</td>
+          <td>$0.00</td>
+          <td>$0.00</td>
+          <td><span class="val-false">false</span></td>
+          <td><span class="val-false">false</span></td>
+          <td>$0.00</td>
+        </tr>
+        <tr>
+          <td>&nbsp;&nbsp;COMBO - KIDS</td>
+          <td>parent</td>
+          <td>$2.25</td>
+          <td>$0.00</td>
+          <td><span class="val-false">false</span></td>
+          <td><span class="val-true">true ⚠</span></td>
+          <td>$0.00</td>
+        </tr>
+        <tr>
+          <td>&nbsp;&nbsp;&nbsp;&nbsp;Kids Milk</td>
+          <td>COMBO</td>
+          <td>$0.00</td>
+          <td>$0.00</td>
+          <td><span class="val-false">false</span></td>
+          <td><span class="val-false">false</span></td>
+          <td>$0.00</td>
+        </tr>
+        <tr>
+          <td>&nbsp;&nbsp;&nbsp;&nbsp;KIds Chips</td>
+          <td>COMBO</td>
+          <td>$0.25</td>
+          <td>$0.00</td>
+          <td><span class="val-false">false</span></td>
+          <td><span class="val-false">false</span></td>
+          <td>$0.00</td>
+        </tr>
+        <tr>
+          <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1 OZ Lays Classic</td>
+          <td>Chips</td>
+          <td>$0.00</td>
+          <td>$0.00</td>
+          <td><span class="val-false">false</span></td>
+          <td><span class="val-false">false</span></td>
+          <td>$0.00</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout bug">
+      <div class="callout-title">The Problem</div>
+      <p style="margin:0">COMBO - KIDS has <code>is_individually_taxed_modifier = true</code> (from the shared menu entity). This causes the parent to get <code>has_individually_taxed_modifier = true</code>. But <code>individual_net_sales</code> is <code>$0.00</code> everywhere because the pricing walker never computed individual tax splits. The report reads <code>$0.00</code> as the taxable amount instead of the correct <code>$6.24</code>.</p>
+    </div>
+  </div>
+
+  <!-- 3. Root Cause -->
+  <div class="section">
+    <h2><span class="num">3</span> Root Cause Chain</h2>
+
+    <div class="flow">
+      <div class="flow-step">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-content">
+          <div class="step-title">1. Menu Entity Configuration (Shared)</div>
+          <div class="step-detail">The COMBO - KIDS menu item has <code>modifierTaxBehaviorEnum = INDIVIDUALLY_TAXED</code>. This is a property of the <strong>menu item entity</strong>, shared across all stores in the brand.</div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-content">
+          <div class="step-title">2. Pre-Pricing Flag Setting (No Feature Gate)</div>
+          <div class="step-detail"><code>setTaxesOnModifierFlags()</code> checks the menu item's <code>modifierTaxBehaviorEnum</code>. If it's <code>INDIVIDUALLY_TAXED</code>, it sets <code>isIndividuallyTaxedModifier = true</code> on the modifier and bubbles <code>hasIndividuallyTaxedModifier = true</code> up to the root. <strong>There is no restaurant-level feature flag check.</strong></div>
+          <div class="step-file">toast-orders / MenuItemSelectionFactory.kt:179–185</div>
+          <div class="step-file">toastmobile / MenuItemSelectionHelper.java:910–924</div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-line"><div class="flow-dot bug"></div><div class="flow-connector"></div></div>
+        <div class="flow-content">
+          <div class="step-title">3. Pricing Walker — individual_net_sales Not Computed</div>
+          <div class="step-detail">The pricing walker sets <code>individual_net_sales</code> via <code>FrontOfHouseSelectionProxy</code> / <code>MenuItemSelectionProxy</code>, but only when the store's tax configuration actually supports individual modifier tax computation. If the feature isn't active at the store, <code>individual_net_sales</code> stays at <code>Money.ZERO</code> (default).</div>
+          <div class="step-file">toastmobile / FrontOfHouseSelectionProxy.kt:405–437</div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-line"><div class="flow-dot bug"></div><div class="flow-connector"></div></div>
+        <div class="flow-content">
+          <div class="step-title">4. Report Query Trusts the Flag</div>
+          <div class="step-detail">The <code>allTaxedItemsForRestaurant</code> CTE uses a CASE expression that branches on <code>has_individually_taxed_modifier</code>. When <code>true</code>, it reads <code>individual_net_sales</code> ($0.00) instead of <code>price</code> ($6.24). Tax amount flows through correctly via <code>SUM(atr.tax)</code>, creating the $0 taxable / $0.44 tax mismatch.</div>
+          <div class="step-file">toast-analytics / TAX_SUMMARY.postgresql (V1 + V2)</div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-line"><div class="flow-dot bug"></div></div>
+        <div class="flow-content">
+          <div class="step-title">5. Sales Summary Displays Incorrect Data</div>
+          <div class="step-detail">Tax Summary shows: Taxable Amount = <code>$0.00</code>, Tax Amount = <code>$0.44</code>. The customer sees a tax collected with no taxable sales to justify it.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Report Query Detail -->
+  <div class="section">
+    <h2><span class="num">4</span> Report Query — The Branching Logic</h2>
+    <p>Both <code>TAX_SUMMARY.postgresql</code> (V1) and <code>TAX_SUMMARY_V2.postgresql</code> contain the same <code>allTaxedItemsForRestaurant</code> CTE with this netamount calculation:</p>
+    <pre><span class="keyword">CASE</span>
+    <span class="keyword">WHEN</span> mis.has_individually_taxed_modifier <span class="keyword">THEN</span>
+<span class="bug-line">        <span class="keyword">MAX</span>(mis.individual_net_sales)  <span class="comment">-- → $0.00 when not computed</span></span>
+    <span class="keyword">ELSE</span>
+        <span class="keyword">MAX</span>(mis.price)                 <span class="comment">-- → $6.24 (correct path)</span>
+    <span class="keyword">END</span> <span class="keyword">AS</span> netamount</pre>
+
+    <div class="callout info">
+      <div class="callout-title">V2 Context</div>
+      <p style="margin:0"><code>TAX_SUMMARY_V2.postgresql</code> was created Jan 22, 2026 (PR #7705, RRA-5451) and updated Feb 26, 2026 to distinguish Tax-Exempt Sales from Non-Taxable Items. The <code>allTaxedItemsForRestaurant</code> CTE is structurally identical between V1 and V2 — this bug exists in both versions.</p>
+    </div>
+  </div>
+
+  <!-- 5. Additional Findings -->
+  <div class="section">
+    <h2><span class="num">5</span> Additional Findings</h2>
+
+    <h3>FrontOfHouseSelectionProxy Getter/Setter Asymmetry</h3>
+    <p>In <code>FrontOfHouseSelectionProxy.kt</code>, the setters for <code>isIndividuallyTaxedModifier</code> and <code>hasIndividuallyTaxedModifier</code> write to <code>mutables</code> (lines 409–415), but the getters read from <code>proxyInfo</code> (the immutable snapshot, lines 455–460). Any flag updates during the same pricing pass are invisible to downstream code reading the getters.</p>
+
+    <h3>MenuItemSelectionProxy.getIndividualGrossSales() Returns Wrong Field</h3>
+    <p>At line 448–451 of <code>MenuItemSelectionProxy.java</code>, <code>getIndividualGrossSales()</code> returns <code>this.posModel.individualNetSales</code> instead of <code>this.posModel.individualGrossSales</code>. This is a separate field mapping bug that could cause downstream issues in any code relying on gross sales for individually taxed modifiers.</p>
+  </div>
+
+  <!-- 6. Affected Scope -->
+  <div class="section">
+    <h2><span class="num">6</span> Affected Scope</h2>
+    <p>Any restaurant brand that shares menu entities across stores where:</p>
+    <ul style="margin: 8px 0 16px 24px; line-height: 2;">
+      <li><code>ModifierTaxBehavior.INDIVIDUALLY_TAXED</code> is set on a modifier's menu item definition</li>
+      <li>Some stores in the brand do not have modifier tax behavior actively configured</li>
+      <li>The modifier is used in orders at those stores</li>
+    </ul>
+    <p>The flag gets set on every order at every store using that menu item, but <code>individual_net_sales</code> is only populated at stores where the tax computation actually runs the individual split path.</p>
+  </div>
+
+  <!-- 7. Repos -->
+  <div class="section">
+    <h2><span class="num">7</span> Repos &amp; Files Involved</h2>
+    <div class="repo-list">
+      <div class="repo-card">
+        <div class="repo-name">toast-orders</div>
+        <div class="repo-desc">MenuItemSelectionFactory.kt — flag setting logic (server-side pre-pricing, no feature gate)</div>
+      </div>
+      <div class="repo-card">
+        <div class="repo-name">toastmobile</div>
+        <div class="repo-desc">MenuItemSelectionHelper.java:910–924 — flag setting logic (device-side, same pattern)</div>
+      </div>
+      <div class="repo-card">
+        <div class="repo-name">toastmobile</div>
+        <div class="repo-desc">SelectionTaxRatesService.kt:144,161 — tax rate resolution (INDIVIDUALLY_TAXED stops recursive tax providing)</div>
+      </div>
+      <div class="repo-card">
+        <div class="repo-name">toastmobile</div>
+        <div class="repo-desc">FrontOfHouseSelectionProxy.kt:405–460 — individualNetSales setter/getter asymmetry</div>
+      </div>
+      <div class="repo-card">
+        <div class="repo-name">toast-analytics</div>
+        <div class="repo-desc">TAX_SUMMARY.postgresql + TAX_SUMMARY_V2.postgresql — allTaxedItemsForRestaurant CTE</div>
+      </div>
+      <div class="repo-card">
+        <div class="repo-name">toast-entity</div>
+        <div class="repo-desc">PricedMenuItemSelectionModel.java — interface for individualNetSales, hasIndividuallyTaxedModifier</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. Fix Options -->
+  <div class="section">
+    <h2><span class="num">8</span> Proposed Fixes</h2>
+
+    <div class="fix-option">
+      <div class="fix-header">
+        <div class="fix-title">Option A: Report-Layer Fallback</div>
+        <span class="fix-badge quick">Quickest</span>
+      </div>
+      <p>Add a null/zero guard in the <code>allTaxedItemsForRestaurant</code> CTE to fall back to <code>price</code> when <code>individual_net_sales</code> is zero or null:</p>
+      <pre><span class="keyword">CASE</span>
+    <span class="keyword">WHEN</span> mis.has_individually_taxed_modifier
+         <span class="keyword">AND</span> mis.individual_net_sales <span class="keyword">IS NOT NULL</span>
+         <span class="keyword">AND</span> mis.individual_net_sales != 0 <span class="keyword">THEN</span>
+        <span class="keyword">MAX</span>(mis.individual_net_sales)
+    <span class="keyword">ELSE</span>
+        <span class="keyword">MAX</span>(mis.price)
+    <span class="keyword">END</span> <span class="keyword">AS</span> netamount</pre>
+      <p style="font-size:13px; color:var(--text-muted);">Fixes the symptom. Does not address the root cause of inconsistent flags.</p>
+    </div>
+
+    <div class="fix-option">
+      <div class="fix-header">
+        <div class="fix-title">Option B: Gate Flag Setting on Restaurant Config</div>
+        <span class="fix-badge medium">Medium</span>
+      </div>
+      <p>In <code>setTaxesOnModifierFlags()</code>, check whether the restaurant actually supports individual modifier taxation before setting the flags. This prevents the flags from being written on stores where the feature isn't active.</p>
+      <p style="font-size:13px; color:var(--text-muted);">Fixes the root cause for new orders. Historical data still has inconsistent flags. Requires changes in both toast-orders (server) and toastmobile (device).</p>
+    </div>
+
+    <div class="fix-option">
+      <div class="fix-header">
+        <div class="fix-title">Option C: Always Populate individual_net_sales</div>
+        <span class="fix-badge thorough">Thorough</span>
+      </div>
+      <p>Ensure the pricing walker always sets <code>individual_net_sales</code> to the correct value regardless of whether individual tax splits are computed. For items without individual modifier taxation, set it equal to <code>price</code>. This makes the CASE expression in the report query always return the correct value.</p>
+      <p style="font-size:13px; color:var(--text-muted);">Most defensive fix. Ensures the field is always meaningful. Combined with Option A for historical data coverage.</p>
+    </div>
+  </div>
+
+  <!-- 9. Validation Query -->
+  <div class="section">
+    <h2><span class="num">9</span> Zeppelin Validation Query</h2>
+    <p>Use this query to identify affected orders across the fleet. Look for rows where <code>has_individually_taxed_modifier = true</code> and <code>individual_net_sales = 0.00</code>:</p>
+    <pre><span class="comment">-- Find orders with $0 individual_net_sales despite has_individually_taxed_modifier = true</span>
+<span class="keyword">SELECT</span>
+  _restaurant_guid,
+  rstrnt_name_location,
+  ordrs_guid,
+  yyyymmdd,
+  mis_guid,
+  mis_displayname,
+  mis_price,
+  mis_tax,
+  mis_has_individually_taxed_modifier,
+  mis_individual_net_sales,
+  tr_name
+<span class="keyword">FROM</span> leah_prod_toastordersbase_mixed.toastordersbasedf
+<span class="keyword">WHERE</span> yyyymmdd <span class="keyword">BETWEEN</span> 20260201 <span class="keyword">AND</span> 20260228
+  <span class="keyword">AND</span> mis_parent_id <span class="keyword">IS NULL</span>
+  <span class="keyword">AND</span> mis_has_individually_taxed_modifier = <span class="keyword">true</span>
+  <span class="keyword">AND</span> (mis_individual_net_sales = 0.00 <span class="keyword">OR</span> mis_individual_net_sales <span class="keyword">IS NULL</span>)
+  <span class="keyword">AND</span> mis_tax > 0
+  <span class="keyword">AND</span> mis_deleted = <span class="keyword">false</span>
+  <span class="keyword">AND</span> mis_voided = <span class="keyword">false</span>
+  <span class="keyword">AND</span> ordrs_deleted = <span class="keyword">false</span>
+  <span class="keyword">AND</span> ordrs_voided = <span class="keyword">false</span>
+  <span class="keyword">AND</span> ordrs_test = <span class="keyword">false</span></pre>
+  </div>
+
+</div>
+</body>
+</html>
